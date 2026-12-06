@@ -1,0 +1,57 @@
+name: SAITE 每三天内容选题提醒
+
+# 每3天北京时间早上8点（UTC 0点）触发，自动开一个本期选题 Issue
+# 视频由 WorkBuddy 在本地生成并发用户审核，审核通过后发布到六平台
+on:
+  schedule:
+    - cron: "0 0 */3 * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: write
+
+jobs:
+  create-topic:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 计算期数
+        id: topic
+        run: |
+          START=$(date -d "2026-12-06" +%s)
+          NOW=$(date +%s)
+          DAY=$(( (NOW - START) / 86400 ))
+          CYCLE=$(( DAY / 3 ))
+          ISSUE=$(( (CYCLE % 6) + 1 ))
+          echo "issue=$ISSUE" >> $GITHUB_OUTPUT
+          echo "cycle=$CYCLE" >> $GITHUB_OUTPUT
+
+      - name: 选题映射
+        id: content
+        run: |
+          ISSUE=${{ steps.topic.outputs.issue }}
+          case $ISSUE in
+            1) T="Brake Shoe Assembly | Heavy-Duty Brake Shoe Assemblies";;
+            2) T="Drum Brake Lining | WVA Series Linings";;
+            3) T="Disc Brake Pad | Air Disc Brake Pads";;
+            4) T="Brake Rotor | Brake Rotors & Discs";;
+            5) T="Factory Strength | SAITE Since 1996";;
+            6) T="Tech Tip | 70,000-120,000 km Service Life";;
+          esac
+          echo "topic=$T" >> $GITHUB_OUTPUT
+
+      - name: 创建选题 Issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUM: ${{ steps.topic.outputs.issue }}
+          TOPIC: ${{ steps.content.outputs.topic }}
+        run: |
+          DATE=$(date +%Y-%m-%d)
+          BODY=$(printf "## SAITE 社媒内容 第%s期 (%s)\n\n本期主题: %s\n\n### WorkBuddy 执行步骤\n1. 生成第%s期竖版产品视频(1080x1920, 英文旁白+字幕+官网)\n2. 视频做好先发用户审核\n3. 用户回复发后, 发布到 FB/IG/TikTok/YouTube/LinkedIn/X 六平台\n\n### 统一事实\nECE R90 / IATF 16949 / ISO 9001 / 1996年 / 1000万+产能 / 50+国家\n官网: www.saitebrake.com\n\n本 Issue 由 GitHub Actions 每三天自动创建。" "$ISSUE_NUM" "$DATE" "$TOPIC" "$ISSUE_NUM")
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "[SAITE内容] 第${ISSUE_NUM}期 - ${TOPIC} (${DATE})" \
+            --body "$BODY" \
+            --label "content-schedule" 2>/dev/null || \
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "[SAITE内容] 第${ISSUE_NUM}期 - ${TOPIC} (${DATE})" \
+            --body "$BODY"
